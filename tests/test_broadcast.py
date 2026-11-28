@@ -107,6 +107,24 @@ class BroadcastUpdateTests(unittest.IsolatedAsyncioTestCase):
             await run_cli(text="Test", dry_run=True)
             self.bot.send_message.assert_not_called()
 
+    async def test_broadcast_siren_removes_forbidden_subscriber(self):
+        from aiogram.exceptions import TelegramForbiddenError
+        from aiogram.methods import SendMessage
+
+        from src.telegram.bot import broadcast_siren_event
+
+        self.repo.add(6001)
+        self.repo.add(6002)
+
+        async def _send_side_effect(chat_id, **kwargs):
+            if chat_id == 6001:
+                raise TelegramForbiddenError(method=SendMessage(chat_id=chat_id, text="x"), message="Forbidden: bot was blocked by the user")
+            return MagicMock(message_id=1)
+
+        self.bot.send_message.side_effect = _send_side_effect
+        await broadcast_siren_event(self.bot, self.repo, "Title", "Body")
+        self.assertEqual(self.repo.get_all(), [6002])
+
 
 class BroadcastCliArgTests(unittest.TestCase):
     @patch("src.telegram.broadcast_update.run_cli")
