@@ -1,6 +1,6 @@
 telethon>=1.45.0
 aiogram>=3.31.0
-fastapi>=0.143.2
+fastapi>=0.165.0
 uvicorn>=0.54.0
 sqlalchemy>=2.1.9
 pydantic>=2.14.1
