@@ -169,6 +169,9 @@ class Application:
 
     async def on_siren_end(self, state: SirenState) -> None:
         logger.info(f"🟢 [ВІДБІЙ ТРИВОГИ] Відбій повітряної тривоги: {state.region}")
+        expired = self.tracker.expire_all_active()
+        if expired:
+            logger.info("Закрито %d активних треків після офіційного відбою", expired)
         if self.bot:
             time_str = now_kyiv().strftime("%H:%M")
             region_text = get_profile().texts.get("region_loc", state.region)

@@ -97,6 +97,15 @@ class TargetTracker:
     def get_active_targets(self) -> list[Target]:
         return [t for t in self._active_targets.values() if t.status == TargetStatus.ACTIVE]
 
+    def expire_all_active(self) -> int:
+        """Silently expire all active targets (e.g. on official all-clear) so stale timeouts are not sent."""
+        count = 0
+        for target in self._active_targets.values():
+            if target.status == TargetStatus.ACTIVE:
+                target.status = TargetStatus.EXPIRED
+                count += 1
+        return count
+
     def _get_ref(self) -> ReferenceData:
         return self._ref_cache.get()
 
@@ -414,13 +423,21 @@ class TargetTracker:
                     if parsed.target_type:
                         target.target_type = parsed.target_type
 
-                    # If a Level 3A/3B target explicitly bypasses IF toward a regional hub
-                    # (e.g. "облетів Франківськ у бік Бурштина", "Поворот на Богородчани"),
-                    # transition it to DIVERTED so subscribers know the direct city threat turned away.
+                    # If a Level 3A/3B target shifts onto a standalone regional hub that is farther from
+                    # the protected city (e.g. Yezupil 18 km -> Burshtyn 38 km, or explicit bypass wording),
+                    # transition it to DIVERTED so subscribers immediately know the direct city threat turned away.
+                    curr_last_pt = ref.points.get(target.last_point_id)
+                    moving_away_to_regional = bool(
+                        len(group) == 1
+                        and curr_last_pt
+                        and curr_last_pt.distance_km
+                        and point.distance_km
+                        and point.distance_km > curr_last_pt.distance_km
+                    )
                     if (
                         bool(getattr(point, "is_regional", False))
                         and target.level in (AlertLevel.LEVEL_3A, AlertLevel.LEVEL_3B)
-                        and _IF_BYPASS_TO_REGIONAL_RE.search(normalize(post.text))
+                        and (_IF_BYPASS_TO_REGIONAL_RE.search(normalize(post.text)) or moving_away_to_regional)
                     ):
                         prev_point_name = format_place_title(target.last_point_id)
                         if target.last_point_id in ref.points and ref.points[target.last_point_id].names:
