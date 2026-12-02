@@ -70,7 +70,8 @@ _LINE_NEGATED_RE = re.compile(
     r")"
 )
 _CHATTY_OR_THANKS_RE = re.compile(
-    r"(?i)\b(дякую|вдячн\w*|підтримк\w*|ви\s+найкращ\w*|доброї\s+ночі|бережіть\s+себе|на\s+добраніч)\b"
+    r"(?i)(?:\b(?:дякую|вдячн\w*|підтримк\w*|ви\s+найкращ\w*|доброї\s+ночі|бережіть\s+себе|на\s+добраніч)\b|"
+    r"[❤♥🫂🤗🥰😍😘])"
 )
 _CONDITIONAL_WARNING_RE = re.compile(
     r"(?i)\b(якщо\s+курс\s+не\s+зміниться|можлив\w*\s+оголошенн\w*|може\s+бути\s+оголошен\w*)\b"
@@ -889,10 +890,13 @@ class MessageNormalizer:
                 and not has_general_drone
             )
         )
+        has_active_action = action not in (ActionType.NONE, ActionType.CLEAR)
         has_corridor_activity = bool(
-            points_found or action != ActionType.NONE or _CORRIDOR_REGION_RE.search(norm_target_text)
+            points_found
+            or has_active_action
+            or (action != ActionType.CLEAR and _CORRIDOR_REGION_RE.search(norm_target_text))
         )
-        has_missile_corridor_activity = bool(points_found or action != ActionType.NONE)
+        has_missile_corridor_activity = bool(points_found or has_active_action)
         extracted_type = self._extract_target_type(search_target_text)
 
         if explicit_missile and not explicit_jet:
@@ -930,6 +934,25 @@ class MessageNormalizer:
             is_jet = False
             if has_general_drone:
                 self._channel_missile_context.pop(post.channel, None)
+
+        # An explicit all-clear / reconnaissance post ("відбій", "дорозвідка", "чисто") without active points
+        # ends the active threat context so subsequent non-threat messages do not inherit MISSILE or JET.
+        if action == ActionType.CLEAR and _CLEAR_RE.search(norm_text):
+            mentions_missile_clear = bool(
+                explicit_missile or re.search(r"(?i)\b(крилат\w*|ракет\w*|калібр\w*)\b", norm_text)
+            )
+            mentions_drone_clear = bool(explicit_jet or has_general_drone or "дрон" in norm_text)
+            if mentions_missile_clear and not mentions_drone_clear:
+                self._channel_missile_context.pop(post.channel, None)
+                self._last_any_missile_context = None
+            elif mentions_drone_clear and not mentions_missile_clear:
+                self._channel_jet_context.pop(post.channel, None)
+                self._last_any_jet_time = None
+            else:
+                self._channel_missile_context.pop(post.channel, None)
+                self._last_any_missile_context = None
+                self._channel_jet_context.pop(post.channel, None)
+                self._last_any_jet_time = None
 
         # Bind the action to the specific action point or first found point
         if action == ActionType.DOWNED and downed_point_id:

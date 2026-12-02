@@ -842,6 +842,76 @@ class TestMessageNormalizer(unittest.TestCase):
         )
         self.assertEqual(self.normalizer.parse(p_halych).points, ["halych"])
 
+    def test_all_clear_resets_missile_context_and_ignores_emoji_shoutout(self):
+        """Regression test for 2026-12-01 11:48 false positive:
+        CLEAR ('дорозвідка' / 'відбій') must clear missile context rather than refresh it,
+        and affectionate emoji-only city shoutouts ('Івано-Франківськ, Луцьк та Коломия ❤️🫂')
+        without flight keywords must be ignored even during active context.
+        """
+        t0 = datetime(2026, 12, 1, 9, 41, 13, tzinfo=UTC)
+
+        # 1. Exact Dec 1 11:41–11:48 Kyiv sequence
+        p_recon = RawPost("monitoring_zaxid", 32447, "📡Дорозвідка по крилатих ракетах!", t0)
+        res_recon = self.normalizer.parse(p_recon)
+        self.assertEqual(res_recon.action, ActionType.CLEAR)
+
+        p_clear = RawPost(
+            "monitoring_zaxid",
+            32449,
+            "🟢Відбій загрози застосування крилатого озброєння по західних областях!",
+            t0 + timedelta(minutes=3, seconds=11),
+        )
+        res_clear = self.normalizer.parse(p_clear)
+        self.assertEqual(res_clear.action, ActionType.CLEAR)
+
+        p_hearts = RawPost(
+            "monitoring_zaxid",
+            32450,
+            "Івано-Франківськ, Луцьк та Коломия ❤️🫂",
+            t0 + timedelta(minutes=7, seconds=13),
+        )
+        res_hearts = self.normalizer.parse(p_hearts)
+        self.assertEqual(res_hearts.points, [])
+        self.assertEqual(res_hearts.drone_type, DroneType.CONVENTIONAL)
+        self.assertFalse(res_hearts.is_jet)
+
+        # 2. Active missile context cleared by all-clear must NOT leak into subsequent plain mentions
+        t1 = t0 + timedelta(hours=1)
+        p_active = RawPost("monitoring_zaxid", 32500, "Івано-Франківщина:\n2 калібри на Бурштин", t1)
+        self.assertEqual(self.normalizer.parse(p_active).drone_type, DroneType.MISSILE)
+
+        # Even while missile context is active, an emoji shoutout without flight keywords is ignored
+        p_hearts_during = RawPost(
+            "monitoring_zaxid",
+            32501,
+            "Івано-Франківськ, Луцьк та Коломия ❤️🫂",
+            t1 + timedelta(minutes=1),
+        )
+        self.assertEqual(self.normalizer.parse(p_hearts_during).points, [])
+
+        # Real flight report with an emoji is NOT suppressed
+        p_real_with_emoji = RawPost(
+            "monitoring_zaxid",
+            32502,
+            "Крилата ракета на Коломию ❤️",
+            t1 + timedelta(minutes=2),
+        )
+        res_real = self.normalizer.parse(p_real_with_emoji)
+        self.assertEqual(res_real.points, ["kolomyia"])
+        self.assertEqual(res_real.drone_type, DroneType.MISSILE)
+
+        # Explicit all-clear wipes missile context so a later bare city mention does not inherit MISSILE
+        p_all_clear = RawPost(
+            "monitoring_zaxid",
+            32503,
+            "🟢Відбій загрози застосування крилатого озброєння по західних областях!",
+            t1 + timedelta(minutes=3),
+        )
+        self.normalizer.parse(p_all_clear)
+        p_after_clear = RawPost("monitoring_zaxid", 32504, "Коломия", t1 + timedelta(minutes=5))
+        res_after = self.normalizer.parse(p_after_clear)
+        self.assertNotEqual(res_after.drone_type, DroneType.MISSILE)
+
 
 if __name__ == "__main__":
     unittest.main()
