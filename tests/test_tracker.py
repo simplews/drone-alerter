@@ -1151,6 +1151,52 @@ class TestTargetTracker(unittest.TestCase):
         self.assertTrue(alerts[0].is_silent)
         self.assertIn("Новодністровська", alerts[0].title)
 
+    def test_nov27_burshtyn_divert_from_level3_and_siren_all_clear_expiry(self):
+        """Regression for 2026-11-27 episode:
+        - 'На Івано-Франківськ цілі відсутні наразі' must not spawn a phantom IF track;
+        - Shifting from Yezupil (Level 3A) onto standalone 'на Бурштин' emits a course-change alert;
+        - expire_all_active() closes active tracks silently on official all-clear.
+        """
+        t0 = datetime(2026, 11, 27, 11, 5, 11, tzinfo=UTC)
+        p_tlu = RawPost("monitoring_zaxid", 32196, "Івано-франківщина:\n1 реактивна герань на Тлумач", t0)
+        a_tlu = self.tracker.process_message(p_tlu, self.normalizer.parse(p_tlu), now=t0)
+        self.assertEqual(len(a_tlu), 1)
+        self.assertEqual(a_tlu[0].level, AlertLevel.LEVEL_3A)
+
+        t1 = t0 + timedelta(minutes=1, seconds=50)
+        p_mon = RawPost(
+            "monitoring_zaxid",
+            32197,
+            "Знову маневрує, курс на Монастириська (Тернопільська).\n\nНа Івано-Франківськ цілі відсутні наразі",
+            t1,
+        )
+        self.tracker.process_message(p_mon, self.normalizer.parse(p_mon), now=t1)
+        # Must NOT create a second phantom track for "На Івано-Франківськ цілі відсутні наразі"
+        self.assertEqual(len(self.tracker.get_active_targets()), 1)
+
+        t2 = t0 + timedelta(minutes=2, seconds=56)
+        p_yez = RawPost("monitoring_zaxid", 32198, "Рухається вздовж межі Тернопільщини та Франківщини в бік Єзуполя/Галича", t2)
+        self.tracker.process_message(p_yez, self.normalizer.parse(p_yez), now=t2)
+        self.assertEqual(len(self.tracker.get_active_targets()), 1)
+        self.assertEqual(self.tracker.get_active_targets()[0].last_point_id, "yezupil")
+
+        t3 = t0 + timedelta(minutes=4, seconds=37)
+        p_bur = RawPost("monitoring_zaxid", 32199, "Івано-франківщина:\n1 реактивна герань на Бурштин ❗️", t3)
+        a_bur = [a for a in self.tracker.process_message(p_bur, self.normalizer.parse(p_bur), now=t3) if not a.is_update]
+        self.assertEqual(len(a_bur), 1)
+        self.assertEqual(a_bur[0].title, "Ціль змінила курс")
+        self.assertIn("Бурштин", a_bur[0].body)
+        self.assertEqual(self.tracker.get_active_targets(), [])
+
+        # New regional sighting on Burshtyn TES is silently closed by expire_all_active() on all-clear
+        t4 = t0 + timedelta(minutes=7, seconds=35)
+        p_tes = RawPost("monitoring_zaxid", 32200, "Бурштинська ТЕС ‼️", t4)
+        self.tracker.process_message(p_tes, self.normalizer.parse(p_tes), now=t4)
+        self.assertEqual(len(self.tracker.get_active_targets()), 1)
+        self.assertEqual(self.tracker.expire_all_active(), 1)
+        self.assertEqual(self.tracker.get_active_targets(), [])
+        self.assertEqual(self.tracker.check_timeouts(now=t4 + timedelta(minutes=30)), [])
+
 
 if __name__ == "__main__":
     unittest.main()

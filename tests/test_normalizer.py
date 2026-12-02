@@ -742,6 +742,17 @@ class TestMessageNormalizer(unittest.TestCase):
         p_nofix = RawPost("chan_a", 4, "На Львівщині та Франківщині без фіксації калібрів", t0 + timedelta(minutes=3))
         self.assertEqual(self.normalizer.parse(p_nofix).points, [])
 
+        p_absent = RawPost(
+            "chan_a",
+            401,
+            "Знову маневрує, курс на Монастириська (Тернопільська).\n\nНа Івано-Франківськ цілі відсутні наразі",
+            t0 + timedelta(minutes=3, seconds=30),
+        )
+        self.assertEqual(self.normalizer.parse(p_absent).points, ["monastyryska"])
+
+        p_nyzhniv = RawPost("chan_a", 402, "Івано-франківщина:\n1 реактивна герань на Нижнів", t0 + timedelta(minutes=3, seconds=45))
+        self.assertEqual(self.normalizer.parse(p_nyzhniv).points, ["tlumach"])
+
         # 2. Multi-line gratitude post mentioning a regional city must not inherit missile context
         p_thanks = RawPost(
             "chan_a",

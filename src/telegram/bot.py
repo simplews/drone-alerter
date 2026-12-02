@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher
+from aiogram.exceptions import TelegramForbiddenError
 from aiogram.filters import Command
 from aiogram.types import BotCommand, Message
 
@@ -484,6 +485,9 @@ async def broadcast_alert(bot: Bot, subscribers: SubscriberRepository, event: Al
             )
             if event.target_id and sent_msg and getattr(sent_msg, "message_id", None):
                 subscribers.save_target_message_id(event.target_id, chat_id, sent_msg.message_id)
+        except TelegramForbiddenError:
+            subscribers.remove(chat_id)
+            logger.info("Видалено недоступного підписника (бот заблоковано або акаунт деактивовано)")
         except Exception as exc:  # noqa: BLE001
             # If reply failed (e.g. original message was deleted in chat), fallback to sending without reply
             if reply_to_msg_id is not None:
@@ -497,10 +501,13 @@ async def broadcast_alert(bot: Bot, subscribers: SubscriberRepository, event: Al
                     )
                     if event.target_id and sent_msg and getattr(sent_msg, "message_id", None):
                         subscribers.save_target_message_id(event.target_id, chat_id, sent_msg.message_id)
+                except TelegramForbiddenError:
+                    subscribers.remove(chat_id)
+                    logger.info("Видалено недоступного підписника (бот заблоковано або акаунт деактивовано)")
                 except Exception as retry_exc:  # noqa: BLE001
-                    logger.warning(f"Не вдалося надіслати сповіщення {chat_id}: {retry_exc}")
+                    logger.warning(f"Не вдалося надіслати сповіщення: {retry_exc}")
             else:
-                logger.warning(f"Не вдалося надіслати сповіщення {chat_id}: {exc}")
+                logger.warning(f"Не вдалося надіслати сповіщення: {exc}")
 
 
 
@@ -526,8 +533,11 @@ async def broadcast_siren_event(
                 parse_mode="Markdown",
                 disable_notification=is_silent,
             )
+        except TelegramForbiddenError:
+            subscribers.remove(chat_id)
+            logger.info("Видалено недоступного підписника (бот заблоковано або акаунт деактивовано)")
         except Exception as exc:  # noqa: BLE001
-            logger.warning(f"Не вдалося надіслати сповіщення тривоги {chat_id}: {exc}")
+            logger.warning(f"Не вдалося надіслати сповіщення тривоги: {exc}")
 
 
 async def broadcast_system_warning(bot: Bot, subscribers: SubscriberRepository, text: str) -> None:
@@ -541,5 +551,8 @@ async def broadcast_system_warning(bot: Bot, subscribers: SubscriberRepository, 
                 parse_mode="Markdown",
                 disable_notification=False,
             )
+        except TelegramForbiddenError:
+            subscribers.remove(chat_id)
+            logger.info("Видалено недоступного підписника (бот заблоковано або акаунт деактивовано)")
         except Exception as exc:  # noqa: BLE001
-            logger.warning(f"Помилка надсилання системного попередження {chat_id}: {exc}")
+            logger.warning(f"Помилка надсилання системного попередження: {exc}")
