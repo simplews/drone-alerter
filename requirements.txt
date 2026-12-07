@@ -1,6 +1,6 @@
 telethon>=1.45.0
 aiogram>=3.31.0
-fastapi>=0.165.0
+fastapi>=0.165.1
 uvicorn>=0.54.0
 pydantic>=2.14.1
 pydantic-settings>=2.5.2
