@@ -895,8 +895,32 @@ class TestMessageNormalizer(unittest.TestCase):
             t0 + timedelta(minutes=5),
         )
         res_bal = self.normalizer.parse(p_bal)
-        self.assertEqual(res_bal.points, ["burshtyn", "kalush"])
+        self.assertEqual(res_bal.points, [])
         self.assertFalse(res_bal.is_jet)
+
+    def test_balloon_never_alerts_and_never_hides_a_real_target(self):
+        """A balloon line gives no points, but any drone or missile keyword on the line keeps it active."""
+        self.normalizer.parse(RawPost("chan_a", 1, "Вінниччина:\n1 реактивна герань на Шаргород", T0))
+
+        # The follow-up names no object: only "with the wind" tells that it is still the balloon
+        for i, text in enumerate((
+            "Повітряна куля вже біля н.п Тенетники курсом на південний-схід, за потоком вітру",
+            "Змінив курс на Калуш, знову ж таки, йде за вітром",
+        )):
+            res = self.normalizer.parse(RawPost("chan_a", 2 + i, text, T0 + timedelta(minutes=5 + i)))
+            self.assertEqual(res.points, [], text)
+            self.assertFalse(res.is_jet, text)
+            self.assertEqual(res.action, ActionType.NONE, text)
+
+        for i, (text, point, drone_type) in enumerate((
+            ("Тлумач", "tlumach", DroneType.JET),
+            ("Повітряна куля на Калуш, реактивна герань на Тлумач", "tlumach", DroneType.JET),
+            ("Повітряна куля на Калуш\n2 ракети на Бурштин", "burshtyn", DroneType.MISSILE),
+            ("Шахед на Калуш, йде за вітром", "kalush", DroneType.CONVENTIONAL),
+        )):
+            res = self.normalizer.parse(RawPost("chan_a", 10 + i, text, T0 + timedelta(minutes=8 + i)))
+            self.assertIn(point, res.points, text)
+            self.assertEqual(res.drone_type, drone_type, text)
 
     def test_all_clear_resets_missile_context_and_ignores_emoji_shoutout(self):
         """Regression test for 2026-12-01 11:48 false positive:

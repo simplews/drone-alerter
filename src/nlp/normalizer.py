@@ -34,7 +34,7 @@ _GENERAL_DRONE_RE = re.compile(
     r"(?i)\b(шахед\w*|геран\w*|бпла|бандерол\w*|ракет[аиуою]-дрон\w*|ракето-дрон\w*)\b"
 )
 _NON_THREAT_OBJECT_RE = re.compile(
-    r"(?i)\b(повітрян\w*\s+кул\w*|метеозонд\w*|аеростат\w*)\b"
+    r"(?i)\b(повітрян\w*\s+кул\w*|метеозонд\w*|аеростат\w*|за\s+(?:потоком\s+)?вітр(?:ом|у))\b"
 )
 
 # Patterns for actions
@@ -546,6 +546,16 @@ class MessageNormalizer:
             # Ignore explicit debunking / no-detection lines (e.g. "Нема ніяких 20 ракет на Бурштин",
             # "На Львівщині та Франківщині без фіксації калібрів", "Ніхто на Івано-Франківськ наразі не летить")
             if _LINE_NEGATED_RE.search(line_norm):
+                continue
+
+            # Ignore balloon lines, unless the same line also names a drone or a missile
+            if (
+                _NON_THREAT_OBJECT_RE.search(line_norm)
+                and not _GENERAL_DRONE_RE.search(line_norm)
+                and not _CONVENTIONAL_KW_RE.search(line_norm)
+                and not _MISSILE_KW_RE.search(line_norm)
+                and not any(kw.lower() in line_norm for kw in ref.target_keywords)
+            ):
                 continue
 
             is_header = self._is_section_header(line_strip)
