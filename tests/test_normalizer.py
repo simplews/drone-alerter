@@ -842,6 +842,86 @@ class TestMessageNormalizer(unittest.TestCase):
         )
         self.assertEqual(self.normalizer.parse(p_halych).points, ["halych"])
 
+    def test_december_routes_new_points_and_balloon_filtering(self):
+        """New northern/IF approach points (Pidhaitsi, Lytvyniv, Khomyakivka, Deliatyn, Tenetnyky),
+        city-prefixed IF course, and non-threat balloon filtering."""
+        t0 = datetime(2026, 12, 19, 21, 20, 0, tzinfo=UTC)
+
+        # Pidhaitsi and Lytvyniv are active corridor points on the northern approach to Burshtyn/Halych
+        p_pid = RawPost("chan_a", 101, "Тернопільська область:\n1 реактивна герань на Підгайці", t0)
+        res_pid = self.normalizer.parse(p_pid)
+        self.assertEqual(res_pid.points, ["pidhaitsi"])
+        self.assertEqual(res_pid.action, ActionType.NONE)
+        self.assertTrue(res_pid.is_jet)
+
+        p_lyt = RawPost("chan_a", 102, "Тернопільська область:\n1 реактивна герань на Литвинів", t0 + timedelta(minutes=1))
+        res_lyt = self.normalizer.parse(p_lyt)
+        self.assertEqual(res_lyt.points, ["lytvyniv"])
+        self.assertEqual(res_lyt.action, ActionType.NONE)
+
+        # Khomyakivka (Level 3 near IF) and Geran-5
+        p_khom = RawPost(
+            "chan_a",
+            103,
+            "Івано-франківщина:\n1 герань-5 над Хомʼяківкою, курс на обласний центр",
+            t0 + timedelta(minutes=2),
+        )
+        res_khom = self.normalizer.parse(p_khom)
+        self.assertEqual(res_khom.points, ["khomyakivka"])
+        self.assertTrue(res_khom.is_jet)
+        self.assertEqual(res_khom.target_type, "Герань-5")
+
+        # City-prefixed IF direct course ("Івано-Франківськ - ... тримає курс на місто!")
+        p_city = RawPost(
+            "chan_a",
+            104,
+            "⚠️❗️Івано-Франківськ - займіть безпечні місця, герань-5 тримає курс на місто!",
+            t0 + timedelta(minutes=3),
+        )
+        res_city = self.normalizer.parse(p_city)
+        self.assertEqual(res_city.points, ["if_direct_course"])
+        self.assertTrue(res_city.is_jet)
+        self.assertEqual(res_city.target_type, "Герань-5")
+
+        # Deliatyn (regional) and Tenetnyky (alias for Burshtyn)
+        p_del = RawPost("chan_a", 105, "Івано-франківщина:\n1 реактивна герань на Делятин", t0 + timedelta(minutes=4))
+        self.assertEqual(self.normalizer.parse(p_del).points, ["deliatyn"])
+
+        # Weather/corner-reflector balloon must NOT inherit jet context from earlier posts
+        p_bal = RawPost(
+            "chan_a",
+            106,
+            "Повітряна куля з кутовим відбивачем вже на Івано-франківщині, біля н.п Тенетники на Калуш",
+            t0 + timedelta(minutes=5),
+        )
+        res_bal = self.normalizer.parse(p_bal)
+        self.assertEqual(res_bal.points, [])
+        self.assertFalse(res_bal.is_jet)
+
+    def test_balloon_never_alerts_and_never_hides_a_real_target(self):
+        """A balloon line gives no points, but any drone or missile keyword on the line keeps it active."""
+        self.normalizer.parse(RawPost("chan_a", 1, "Вінниччина:\n1 реактивна герань на Шаргород", T0))
+
+        # The follow-up names no object: only "with the wind" tells that it is still the balloon
+        for i, text in enumerate((
+            "Повітряна куля вже біля н.п Тенетники курсом на південний-схід, за потоком вітру",
+            "Змінив курс на Калуш, знову ж таки, йде за вітром",
+        )):
+            res = self.normalizer.parse(RawPost("chan_a", 2 + i, text, T0 + timedelta(minutes=5 + i)))
+            self.assertEqual(res.points, [], text)
+            self.assertFalse(res.is_jet, text)
+            self.assertEqual(res.action, ActionType.NONE, text)
+
+        for i, (text, point, drone_type) in enumerate((
+            ("Тлумач", "tlumach", DroneType.JET),
+            ("Повітряна куля на Калуш, реактивна герань на Тлумач", "tlumach", DroneType.JET),
+            ("Повітряна куля на Калуш\n2 ракети на Бурштин", "burshtyn", DroneType.MISSILE),
+            ("Шахед на Калуш, йде за вітром", "kalush", DroneType.CONVENTIONAL),
+        )):
+            res = self.normalizer.parse(RawPost("chan_a", 10 + i, text, T0 + timedelta(minutes=8 + i)))
+            self.assertIn(point, res.points, text)
+            self.assertEqual(res.drone_type, drone_type, text)
+
     def test_all_clear_resets_missile_context_and_ignores_emoji_shoutout(self):
         """Regression test for 2026-12-01 11:48 false positive:
         CLEAR ('дорозвідка' / 'відбій') must clear missile context rather than refresh it,

@@ -33,6 +33,9 @@ _CONVENTIONAL_KW_RE = re.compile(
 _GENERAL_DRONE_RE = re.compile(
     r"(?i)\b(шахед\w*|геран\w*|бпла|бандерол\w*|ракет[аиуою]-дрон\w*|ракето-дрон\w*)\b"
 )
+_NON_THREAT_OBJECT_RE = re.compile(
+    r"(?i)\b(повітрян\w*\s+кул\w*|метеозонд\w*|аеростат\w*|за\s+(?:потоком\s+)?вітр(?:ом|у))\b"
+)
 
 # Patterns for actions
 _DOWNED_RE = re.compile(
@@ -110,7 +113,8 @@ _IF_DIRECT_COURSE_RE = re.compile(
     r"йде\s+на|іде\s+на|підверта\w*\s+на|поверта\w*\s+на|поверну\w*\s+на|заверта\w*\s+на|"
     r"відверну\w*\s+на|зміни\w*\s+курс\s+на)\s+(?:місто\s+|м\.\s*)?"
     r"(?:івано-франківськ\w*|франківськ\w*|іф\b|(?:івано-)?франківщин\w*|прикарпатт\w*)|"
-    r"\bна\s+(?:місто\s+|м\.\s*)?(?:івано-франківськ|франківськ|іф|(?:івано-)?франківщину|прикарпаття)\b"
+    r"\bна\s+(?:місто\s+|м\.\s*)?(?:івано-франківськ|франківськ|іф|(?:івано-)?франківщину|прикарпаття)\b|"
+    r"(?:івано-)?франківськ\b[^.\n]{0,60}\b(?:курс\w*\s+на\s+місто|летит\w*\s+на\s+місто|(?:в|у)\s+бік\s+міста)"
     r")"
 )
 _IF_CITY_COURSE_RE = re.compile(
@@ -121,7 +125,8 @@ _IF_CITY_COURSE_RE = re.compile(
     r"йде\s+на|іде\s+на|підверта\w*\s+на|поверта\w*\s+на|поверну\w*\s+на|заверта\w*\s+на|"
     r"відверну\w*\s+на|зміни\w*\s+курс\s+на)\s+(?:місто\s+|м\.\s*)?"
     r"(?:івано-франківськ\w*|франківськ\w*|іф\b)|"
-    r"\bна\s+(?:місто\s+|м\.\s*)?(?:івано-франківськ|франківськ|іф)\b"
+    r"\bна\s+(?:місто\s+|м\.\s*)?(?:івано-франківськ|франківськ|іф)\b|"
+    r"(?:івано-)?франківськ\b[^.\n]{0,60}\b(?:курс\w*\s+на\s+місто|летит\w*\s+на\s+місто|(?:в|у)\s+бік\s+міста)"
     r")"
 )
 _IF_THREAT_WARNING_RE = re.compile(
@@ -205,9 +210,9 @@ _NON_CORRIDOR_COMPOUND_PLACE_RE = re.compile(
 )
 
 _IF_REGION_CONTEXT_RE = re.compile(
-    r"(?i)\b(франків\w*|прикарпат\w*|іф|тлумач\w*|тисмениц\w*|коломи\w*|калуш\w*|калуськ\w*|"
+    r"(?i)\b(франків\w*|прикарпат\w*|іф|тлумач\w*|тисмениц\w*|хом.?яківк\w*|коломи\w*|калуш\w*|калуськ\w*|"
     r"бурштин\w*|галич\w*|галицьк\w*|рогатин\w*|городенк\w*|богородчан\w*|отині\w*|"
-    r"єзупіл\w*|єзупол\w*|чернелиц\w*|хриплин\w*)\b"
+    r"єзупіл\w*|єзупол\w*|чернелиц\w*|хриплин\w*|делятин\w*|надвірн\w*|долин\w*|снятин\w*)\b"
 )
 _NON_IF_OBLAST_RE = re.compile(
     r"(?i)\b(вінниччин\w*|вінницьк\w*|вінниц\w*|хмельниччин\w*|хмельницьк\w*|тернопіль\w*|тернопол\w*|"
@@ -543,6 +548,16 @@ class MessageNormalizer:
             if _LINE_NEGATED_RE.search(line_norm):
                 continue
 
+            # Ignore balloon lines, unless the same line also names a drone or a missile
+            if (
+                _NON_THREAT_OBJECT_RE.search(line_norm)
+                and not _GENERAL_DRONE_RE.search(line_norm)
+                and not _CONVENTIONAL_KW_RE.search(line_norm)
+                and not _MISSILE_KW_RE.search(line_norm)
+                and not any(kw.lower() in line_norm for kw in ref.target_keywords)
+            ):
+                continue
+
             is_header = self._is_section_header(line_strip)
 
             # Check if this line is a section header or mentions a region
@@ -872,11 +887,13 @@ class MessageNormalizer:
         # 5. Determine drone type and context inheritance on corridor-relevant text
         norm_target_text = normalize(search_target_text)
         has_general_drone = bool(_GENERAL_DRONE_RE.search(norm_target_text))
+        is_non_threat_object = bool(_NON_THREAT_OBJECT_RE.search(norm_target_text))
         explicit_conventional = bool(_CONVENTIONAL_KW_RE.search(norm_target_text))
         explicit_jet = any(kw.lower() in norm_target_text for kw in ref.target_keywords) or bool(
             not bool(_MISSILE_KW_RE.search(norm_target_text))
             and not explicit_conventional
             and not has_general_drone
+            and not is_non_threat_object
             and _IF_THREAT_WARNING_RE.search(norm_target_text)
             and _REMOTE_OBLAST_FOR_IF_THREAT_RE.search(norm_target_text)
         )
@@ -888,6 +905,7 @@ class MessageNormalizer:
                 and not explicit_jet
                 and not explicit_conventional
                 and not has_general_drone
+                and not is_non_threat_object
             )
         )
         has_active_action = action not in (ActionType.NONE, ActionType.CLEAR)
@@ -912,7 +930,7 @@ class MessageNormalizer:
             if has_corridor_activity:
                 self._channel_jet_context[post.channel] = now
                 self._last_any_jet_time = now
-        elif explicit_conventional:
+        elif explicit_conventional or is_non_threat_object:
             drone_type = DroneType.CONVENTIONAL
             is_jet = False
             self._channel_missile_context.pop(post.channel, None)
