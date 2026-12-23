@@ -912,6 +912,18 @@ class TestMessageNormalizer(unittest.TestCase):
         res_after = self.normalizer.parse(p_after_clear)
         self.assertNotEqual(res_after.drone_type, DroneType.MISSILE)
 
+    def test_reconnaissance_post_keeps_the_jet_context(self):
+        """'Дорозвідка' means that the target is being searched for. It is not an all-clear."""
+        for i, (text, is_jet) in enumerate((
+            ("Тернопільська область:\n1 реактивна герань на Чортків", True),
+            ("Дорозвідка на Тернопільщині", False),
+            ("Рухається далі на Івано-франківщину, далекий вектор - Бурштин", True),
+            ("Відбій", False),
+            ("Бурштин", False),
+        )):
+            res = self.normalizer.parse(RawPost("chan_a", i + 1, text, T0 + timedelta(minutes=2 * i)))
+            self.assertEqual(res.is_jet, is_jet, text)
+
 
 if __name__ == "__main__":
     unittest.main()
