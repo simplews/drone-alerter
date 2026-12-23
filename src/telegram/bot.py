@@ -214,7 +214,7 @@ def create_bot_dispatcher(
             f"({texts['route_regions']}).\n\n"
             "📡 **1. Джерела моніторингу (канали, які відстежуються):**\n"
             "Система в реальному часі аналізує повідомлення з офіційних та перевірених каналів:\n"
-            "• [@monitoring_zaxid](https://t.me/monitoring_zaxid) — Моніторинг Захід (найбільш оперативне джерело по Заходу)\n"
+            "• [@monitoring_zaxiddd](https://t.me/monitoring_zaxiddd) — Моніторинг Захід (найбільш оперативне джерело по Заходу)\n"
             "• [@kpszsu](https://t.me/kpszsu) — Повітряні Сили ЗС України (офіційне джерело)\n"
             "• [@kudy_letyt](https://t.me/kudy_letyt) — Куди летить?\n"
             "• [@monitorwarr](https://t.me/monitorwarr) — Monitor War\n"

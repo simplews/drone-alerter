@@ -108,7 +108,7 @@ $$\text{ETA}_{\max} = \frac{d}{v_{\min}} \cdot 60 + \text{lag}_{\max}$$
 ## 5. Архітектура системи та потоки даних
 
 ```
-[ Telegram канали: @monitoring_zaxid, ПС ЗСУ, @kudy_letyt, @monitorwarr ]
+[ Telegram канали: @monitoring_zaxiddd, ПС ЗСУ, @kudy_letyt, @monitorwarr ]
                          │
                          ▼ (MTProto WebSocket / Telethon event stream)
             [ Telegram Ingestion Listener ]

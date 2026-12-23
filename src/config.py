@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     telethon_string_session: str = ""
     telegram_bot_token: str = ""
     
-    monitored_channels: list[str] = ["monitoring_zaxid", "kpszsu", "kudy_letyt", "monitorwarr"]
+    monitored_channels: list[str] = ["monitoring_zaxiddd", "kpszsu", "kudy_letyt", "monitorwarr"]
 
     city_profile: str = "ivano-frankivsk"
     profiles_dir: str = "data/profiles"
