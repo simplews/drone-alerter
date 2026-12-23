@@ -24,7 +24,11 @@ def calculate_eta(
     elapsed_minutes = max(0.0, (current_time_utc - post_time_utc).total_seconds() / 60.0)
 
     # 1. Find the base approach range from the point
-    if drone_type == DroneType.MISSILE:
+    if drone_type == DroneType.BALLISTIC:
+        # shortcut: fixed interval, because the distance to a point says nothing about a ballistic
+        # trajectory. Replace it when there are observed arrivals.
+        base_min, base_max = 0.0, 5.0
+    elif drone_type == DroneType.MISSILE:
         if point.distance_km:
             missile_speed = getattr(ref, "missile_speed_kmh", [750.0, 880.0])
             base_min, base_max = physics_interval(point.distance_km, missile_speed, ref.post_lag_min)

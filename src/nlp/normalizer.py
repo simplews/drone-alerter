@@ -11,7 +11,7 @@ from src.learning.text import format_place_title, normalize
 # Patterns for the number of targets
 _COUNT_PATTERNS = [
     (re.compile(r"(?i)\b(\d+)\s*(?:х|x)\b"), lambda m: int(m.group(1))),
-    (re.compile(r"(?i)\b(\d+)\s+(?:реактивн|бпла|шахед|геран|бандерол|ракет|крилат|калібр|кр\b)"), lambda m: int(m.group(1))),
+    (re.compile(r"(?i)\b(\d+)\s+(?:реактивн|бпла|шахед|геран|бандерол|ракет|балістичн|крилат|калібр|кр\b)"), lambda m: int(m.group(1))),
     (re.compile(r"(?i)\bдві\s+(?:реактивн|ракет|крилат|кр\b)"), lambda _: 2),
     (re.compile(r"(?i)\bпара\s+(?:реактивн|ракет|крилат|калібр|кр\b)"), lambda _: 2),
     (re.compile(r"(?i)\bтри\s+(?:реактивн|ракет|крилат|кр\b)"), lambda _: 3),
@@ -25,6 +25,12 @@ _MISSILE_KW_RE = re.compile(
     r"\b([хx]-?101(?:/555)?|[хx]-?555|[хx]-?55|калібр\w*|крилат\w+\s+ракет\w*|кр\b|"
     r"ракет[аиуою](?!\s*-?\s*дрон)\b|група\s+ракет(?!\s*-?\s*дрон)\b)"
 )
+
+# Ballistic and aeroballistic threats. "Іскандер-К" is a cruise missile, so it is not here.
+_BALLISTIC_KW_RE = re.compile(
+    r"(?i)\b(балісти\w*|аеробалісти\w*|кинджал\w*|іскандер(?:-м|и|ів|ом|ами)?(?![\w-])|швидкісн\w*\s+ціл\w*)"
+)
+_BALLISTIC_CONTEXT_WINDOW = timedelta(minutes=5)
 
 # Patterns for conventional / propeller drones
 _CONVENTIONAL_KW_RE = re.compile(
@@ -235,6 +241,8 @@ class MessageNormalizer:
         # Last time of a cruise missile mention: channel -> (datetime, target_type)
         self._channel_missile_context: dict[str, tuple[datetime, str | None]] = {}
         self._last_any_missile_context: tuple[datetime, str | None] | None = None
+        # Last time of a ballistic threat to a known point: channel -> datetime
+        self._channel_ballistic_context: dict[str, datetime] = {}
         # Posts that had no corridor points (e.g. distant/northern regions) so replies to them are ignored
         self._non_corridor_posts: set[tuple[str, int]] = set()
 
@@ -313,6 +321,12 @@ class MessageNormalizer:
             return "ракета-дрон"
         if re.search(r"(?i)\b(бандерол\w*)\b", norm):
             return "Бандероль"
+        if re.search(r"(?i)\bкинджал", norm):
+            return "Кинджал"
+        if re.search(r"(?i)\bшвидкісн\w*\s+ціл", norm):
+            return "швидкісна ціль"
+        if _BALLISTIC_KW_RE.search(norm):
+            return "балістична ракета"
         # Check cruise missile patterns
         if re.search(r"(?i)\b([хx]-?101(?:/555)?|[хx]-?555|[хx]-?55)\b", norm):
             return "КР Х-101"
@@ -770,7 +784,11 @@ class MessageNormalizer:
             # it should not trigger actions (divert/downed/lost) for corridor targets
             is_corridor_line = bool(line_points or has_corridor_reg)
 
-            if has_if_airport_or_over or has_if_direct_course or has_if_threat_warning:
+            if (
+                has_if_airport_or_over or has_if_direct_course or has_if_threat_warning
+                # "Балістика на Хмельницький" is a new threat, not a turn of a tracked drone
+                or _BALLISTIC_KW_RE.search(line_norm)
+            ):
                 line_has_divert = False
             elif line_is_missile:
                 line_has_divert = bool(
@@ -917,7 +935,21 @@ class MessageNormalizer:
         has_missile_corridor_activity = bool(points_found or has_active_action)
         extracted_type = self._extract_target_type(search_target_text)
 
-        if explicit_missile and not explicit_jet:
+        ballistic_time = self._channel_ballistic_context.get(post.channel)
+        inherited_ballistic = bool(
+            ballistic_time
+            and now - ballistic_time <= _BALLISTIC_CONTEXT_WINDOW
+            and points_found
+            and extracted_type is None
+        )
+
+        if _BALLISTIC_KW_RE.search(norm_target_text) or inherited_ballistic:
+            drone_type = DroneType.BALLISTIC
+            is_jet = False
+            extracted_type = extracted_type or "балістична ракета"
+            if points_found:
+                self._channel_ballistic_context[post.channel] = now
+        elif explicit_missile and not explicit_jet:
             drone_type = DroneType.MISSILE
             is_jet = False
             if has_missile_corridor_activity:
@@ -971,6 +1003,9 @@ class MessageNormalizer:
                 self._last_any_missile_context = None
                 self._channel_jet_context.pop(post.channel, None)
                 self._last_any_jet_time = None
+
+        if action == ActionType.CLEAR and "відбій" in norm_text:
+            self._channel_ballistic_context.pop(post.channel, None)
 
         # Bind the action to the specific action point or first found point
         if action == ActionType.DOWNED and downed_point_id:

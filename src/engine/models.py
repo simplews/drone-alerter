@@ -36,6 +36,7 @@ class DroneType(str, Enum):
     JET = "jet"
     CONVENTIONAL = "conventional"
     MISSILE = "missile"
+    BALLISTIC = "ballistic"    # ballistic, Kinzhal, "high-speed target"
 
 
 @dataclass

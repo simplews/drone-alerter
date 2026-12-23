@@ -1197,6 +1197,62 @@ class TestTargetTracker(unittest.TestCase):
         self.assertEqual(self.tracker.get_active_targets(), [])
         self.assertEqual(self.tracker.check_timeouts(now=t4 + timedelta(minutes=30)), [])
 
+    def _send(self, message_id, text, posted_at):
+        post = RawPost("chan_a", message_id, text, posted_at)
+        parsed = self.normalizer.parse(post)
+        alerts = self.tracker.process_message(post, parsed, now=posted_at)
+        # Keep only the alerts of this post, not the timeouts of earlier targets
+        return parsed, [a for a in alerts if not a.is_update and not a.title.startswith("Ціль змінила курс")]
+
+    def test_ballistic_threat_has_own_type_and_short_eta(self):
+        """Ballistic threats must never be shown as a Shahed or with a drone ETA."""
+        for i, (text, label) in enumerate((
+            ("🚀 Балістична ракета на Івано-Франківськ!", "балістична ракета"),
+            ("Кинджал на Івано-Франківськ!", "Кинджал"),
+            ("🚀Швидкісна ціль на Івано-Франківщину!", "швидкісна ціль"),
+            ("Балістику на Франківськ!", "балістична ракета"),
+            ("Іскандер-М на Франківськ", "балістична ракета"),
+        )):
+            t = T0 + timedelta(hours=i)
+            parsed, alerts = self._send(i + 1, text, t)
+            self.assertEqual(parsed.drone_type, DroneType.BALLISTIC, text)
+            self.assertEqual(len(alerts), 1, text)
+            self.assertIn(f"({label})", alerts[0].title)
+            self.assertFalse(alerts[0].is_silent)
+            self.assertIn("за 0–5 хв", alerts[0].body)
+
+        parsed, alerts = self._send(20, "4 балістичні ракети на Бурштин!", T0 + timedelta(hours=10))
+        self.assertEqual(parsed.count, 4)
+        self.assertFalse(alerts[0].is_silent)
+        self.assertIn("балістичну загрозу", alerts[0].body)
+        self.assertNotIn("БпЛА", alerts[0].body)
+
+        parsed, _ = self._send(21, "КР Іскандер-К на Бурштин", T0 + timedelta(hours=12))
+        self.assertEqual(parsed.drone_type, DroneType.MISSILE)
+
+    def test_ballistic_does_not_disturb_tracked_drones(self):
+        self._send(1, "Реактивна герань на Камʼянець-Подільський", T0)
+        # A ballistic threat elsewhere is not a turn of the tracked drone
+        self._send(2, "Балістика на Хмельницький!", T0 + timedelta(minutes=1))
+        jets = [t for t in self.tracker.get_active_targets() if t.drone_type == DroneType.JET]
+        self.assertEqual(len(jets), 1)
+        parsed, _ = self._send(3, "Борщів", T0 + timedelta(minutes=6))
+        self.assertEqual(parsed.drone_type, DroneType.JET)
+
+        # A short follow-up keeps the ballistic type only for a few minutes, an explicit type wins
+        t = T0 + timedelta(hours=3)
+        self._send(4, "Балістична ракета на Івано-Франківськ!", t)
+        self.assertEqual(self._send(5, "Ще одна на Івано-Франківськ!", t + timedelta(minutes=2))[0].drone_type, DroneType.BALLISTIC)
+        self.assertEqual(self._send(6, "Реактивна герань на Тлумач", t + timedelta(minutes=3))[0].drone_type, DroneType.JET)
+        self.assertEqual(self._send(7, "Шахед на Калуш", t + timedelta(minutes=3))[0].drone_type, DroneType.CONVENTIONAL)
+        self.assertNotEqual(self._send(8, "Тисмениця", t + timedelta(minutes=9))[0].drone_type, DroneType.BALLISTIC)
+
+        # The all-clear ends the ballistic context at once
+        t = T0 + timedelta(hours=6)
+        self._send(9, "Балістична ракета на Івано-Франківськ!", t)
+        self._send(10, "Відбій загрози балістики", t + timedelta(minutes=1))
+        self.assertNotEqual(self._send(11, "Тисмениця", t + timedelta(minutes=2))[0].drone_type, DroneType.BALLISTIC)
+
 
 if __name__ == "__main__":
     unittest.main()
