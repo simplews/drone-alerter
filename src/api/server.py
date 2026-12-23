@@ -57,6 +57,7 @@ def healthcheck() -> dict[str, Any]:
         "subscribers_count": subscribers_count,
         "reference_version": ref_version,
         "telegram_listener_connected": is_connected,
+        "telegram_sources_last_post_utc": _listener.sources_status() if _listener else {},
         "siren_alert_active": siren_state.is_active if siren_state else False,
         "siren_region": siren_state.region if siren_state else None,
         "siren_source": siren_state.source_url if siren_state else None,

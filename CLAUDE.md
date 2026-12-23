@@ -35,7 +35,7 @@ Allowed results: `reached_target`, `downed_en_route`, `diverted`, `unknown`.
 - Target IDs have the format `T-YYYYMMDDHHMM-xxxx`. The time in the ID is UTC. Channels show UTC time. Kyiv time is UTC+3 until 25.10.2026.
 - A dataset record is a time cluster of place names. One physical target can have more than one record ("twins"). Twins get the same label. Mark this assumption in the record.
 - Do not set a label without evidence. Keep the target in `unlabeled`.
-- Sources for verification: `@monitoring_zaxid` (main), `@kudy_letyt`, `@monitorwarr`, `@kpszsu`. The channel edits posts (for example "updated: збили!!"). Read the last edit.
+- Sources for verification: `@monitoring_zaxiddd` (main, `@monitoring_zaxid` until 19.12.2026), `@kudy_letyt`, `@monitorwarr`, `@kpszsu`. The channel edits posts (for example "updated: збили!!"). Read the last edit.
 
 ## Corridor and ETA (reference)
 Nova/Stara Ushytsia, Dunaivtsi → Kamianets-Podilskyi → Skala-Podilska / Borshchiv → Tovste → Chernelytsia → Tlumach → Tysmenytsia → Khryplyn.

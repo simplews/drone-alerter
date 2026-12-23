@@ -182,7 +182,7 @@ class BotCommandsTests(unittest.IsolatedAsyncioTestCase):
         await handler(msg)
         text = msg.answer.call_args[0][0]
         self.assertIn("ЯК ПРАЦЮЄ СИСТЕМА ТА ЯК МИ РАХУЄМО ЧАС", text)
-        self.assertIn("@monitoring_zaxid", text)
+        self.assertIn("@monitoring_zaxiddd", text)
         self.assertIn("@kpszsu", text)
         self.assertIn("@kudy_letyt", text)
         self.assertIn("@monitorwarr", text)
