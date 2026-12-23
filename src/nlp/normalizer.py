@@ -58,6 +58,7 @@ _DIVERTED_RE = re.compile(
     r"на\s+північ|відвернув|відвернул[аои]|відвертає|змінил[аои]?\s+курс)\b"
 )
 _CLEAR_RE = re.compile(r"(?i)\b(відбій|чисто|дорозвідка)\b")
+_ALL_CLEAR_RE = re.compile(r"(?i)\b(відбій|чисто)\b")
 _PREVENTIVE_RE = re.compile(r"(?i)\b(превентив\w*)\b")
 _PAREN_PREVENTIVE_RE = re.compile(r"(?i)\([^)]*превентив\w*[^)]*\)")
 _ACTIVE_FLIGHT_RE = re.compile(
@@ -985,9 +986,9 @@ class MessageNormalizer:
             if has_general_drone:
                 self._channel_missile_context.pop(post.channel, None)
 
-        # An explicit all-clear / reconnaissance post ("відбій", "дорозвідка", "чисто") without active points
+        # An explicit all-clear post ("відбій", "чисто", but not "дорозвідка") without active points
         # ends the active threat context so subsequent non-threat messages do not inherit MISSILE or JET.
-        if action == ActionType.CLEAR and _CLEAR_RE.search(norm_text):
+        if action == ActionType.CLEAR and _ALL_CLEAR_RE.search(norm_text):
             mentions_missile_clear = bool(
                 explicit_missile or re.search(r"(?i)\b(крилат\w*|ракет\w*|калібр\w*)\b", norm_text)
             )
