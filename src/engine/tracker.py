@@ -25,6 +25,8 @@ from src.learning.text import format_place_title, normalize
 
 logger = logging.getLogger(__name__)
 
+_ROCKET_TYPES = (DroneType.MISSILE, DroneType.BALLISTIC)
+
 # Geographic stage classification of divert destinations (by distance from Ivano-Frankivsk)
 _FAR_NORTH_DEST_RE = re.compile(
     r"(?i)\b(рівне\w*|рівненщин\w*|волин\w*|житомир\w*|дубн\w*|шепетівк\w*|"
@@ -219,7 +221,7 @@ class TargetTracker:
                 continue
 
             time_diff = abs(posted_at - target.last_seen_utc)
-            if target.drone_type == DroneType.MISSILE:
+            if target.drone_type in _ROCKET_TYPES:
                 effective_max_gap = min(self._max_gap, timedelta(minutes=12))
             elif target.drone_type == DroneType.JET:
                 effective_max_gap = min(self._max_gap, timedelta(minutes=20))
@@ -244,7 +246,7 @@ class TargetTracker:
                 and new_point.lon is not None
             ):
                 geo_km = _haversine_km(last_point.lat, last_point.lon, new_point.lat, new_point.lon)
-                if target.drone_type == DroneType.MISSILE:
+                if target.drone_type in _ROCKET_TYPES:
                     max_geo_km = 65.0 + time_diff_min * 16.0
                 elif target.drone_type == DroneType.JET:
                     max_geo_km = 40.0 + time_diff_min * 9.0
@@ -269,7 +271,7 @@ class TargetTracker:
                     continue
 
             # Prevent cross-corridor merging between regional points and distant main corridor points
-            max_cross_corridor_km = 95.0 if drone_type == DroneType.MISSILE else 45.0
+            max_cross_corridor_km = 95.0 if drone_type in _ROCKET_TYPES else 45.0
             if (
                 getattr(last_point, "is_regional", False) != getattr(new_point, "is_regional", False)
                 and last_point.distance_km
@@ -296,7 +298,7 @@ class TargetTracker:
                 forward_jump_km = last_point.distance_km - new_point.distance_km
                 max_forward_km = (
                     (75.0 + time_diff_min * 16.0)
-                    if drone_type == DroneType.MISSILE
+                    if drone_type in _ROCKET_TYPES
                     else (50.0 + time_diff_min * 10.0)
                 )
                 is_forward = (-10.0 <= forward_jump_km <= max_forward_km)
@@ -562,7 +564,7 @@ class TargetTracker:
                 # If the post is too stale (e.g. from a Telethon backlog replay after reconnect/restart,
                 # or an edit to an old message), do not broadcast a new alert to subscribers.
                 post_age_min = max(0.0, (now - post.posted_at_utc).total_seconds() / 60.0)
-                if target.drone_type == DroneType.MISSILE:
+                if target.drone_type in _ROCKET_TYPES:
                     max_age_min = 5.0
                 elif target.drone_type == DroneType.JET:
                     max_age_min = 7.0
@@ -808,6 +810,8 @@ class TargetTracker:
 
         if target.drone_type == DroneType.CONVENTIONAL:
             type_suffix = " (Шахед)"
+        elif target.drone_type == DroneType.BALLISTIC:
+            type_suffix = f" ({target.target_type or 'балістична ракета'})"
         elif target.drone_type == DroneType.MISSILE:
             type_suffix = f" ({target.target_type or 'крилата ракета'})"
         elif target.target_type:
@@ -825,6 +829,8 @@ class TargetTracker:
                     else ""
                 )
                 target_phrase = f"🚀 Зафіксовано рух крилатої ракети{missile_detail}"
+            elif target.drone_type == DroneType.BALLISTIC:
+                target_phrase = f"🚀 Зафіксовано балістичну загрозу{type_suffix}"
             else:
                 target_phrase = f"⚠️ Зафіксовано рух БпЛА{type_suffix}"
 
@@ -846,7 +852,7 @@ class TargetTracker:
                     f"Прямого курсу на Івано-Франківськ наразі немає, але загроза для області реальна. "
                     f"Слідкуйте за офіційними повідомленнями та будьте готові перейти в укриття."
                 )
-            is_silent = False if target.drone_type == DroneType.MISSILE else (dist > 30.0)
+            is_silent = False if target.drone_type in _ROCKET_TYPES else (dist > 30.0)
 
         elif target.level in (AlertLevel.LEVEL_1, AlertLevel.LEVEL_2, AlertLevel.LEVEL_3A):
             if target.level == AlertLevel.LEVEL_1:

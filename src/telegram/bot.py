@@ -380,6 +380,8 @@ def create_bot_dispatcher(
                 dtype = getattr(t, "drone_type", None)
                 if dtype == DroneType.CONVENTIONAL:
                     drone_label = "Шахед"
+                elif dtype == DroneType.BALLISTIC:
+                    drone_label = getattr(t, "target_type", None) or "балістична ракета"
                 elif dtype == DroneType.MISSILE:
                     drone_label = getattr(t, "target_type", None) or "крилата ракета"
                 else:
