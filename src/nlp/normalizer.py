@@ -970,7 +970,6 @@ class MessageNormalizer:
         # An explicit all-clear / reconnaissance post ("відбій", "дорозвідка", "чисто") without active points
         # ends the active threat context so subsequent non-threat messages do not inherit MISSILE or JET.
         if action == ActionType.CLEAR and _CLEAR_RE.search(norm_text):
-            self._channel_ballistic_context.pop(post.channel, None)
             mentions_missile_clear = bool(
                 explicit_missile or re.search(r"(?i)\b(крилат\w*|ракет\w*|калібр\w*)\b", norm_text)
             )
@@ -986,6 +985,9 @@ class MessageNormalizer:
                 self._last_any_missile_context = None
                 self._channel_jet_context.pop(post.channel, None)
                 self._last_any_jet_time = None
+
+        if action == ActionType.CLEAR and "відбій" in norm_text:
+            self._channel_ballistic_context.pop(post.channel, None)
 
         # Bind the action to the specific action point or first found point
         if action == ActionType.DOWNED and downed_point_id:
