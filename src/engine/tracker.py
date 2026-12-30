@@ -280,6 +280,17 @@ class TargetTracker:
             ):
                 continue
 
+            # An upstream contextual point (e.g. ternopil_if_course at 68 km) must not merge into
+            # a closer REGIONAL target (e.g. burshtyn at 38 km) and escalate it to a loud Level 2 alert.
+            if (
+                target.level == AlertLevel.REGIONAL
+                and getattr(new_point, "is_contextual", False)
+                and last_point.distance_km
+                and new_point.distance_km
+                and new_point.distance_km > last_point.distance_km
+            ):
+                continue
+
             # Check if this point matches the target track:
             # 1. Point already visited in this target's sequence (delayed report from another channel)
             dist_back = (new_point.distance_km - last_point.distance_km) if (last_point.distance_km and new_point.distance_km) else 0.0

@@ -30,7 +30,7 @@ _MISSILE_KW_RE = re.compile(
 _BALLISTIC_KW_RE = re.compile(
     r"(?i)\b(балісти\w*|аеробалісти\w*|кинджал\w*|іскандер(?:-м|и|ів|ом|ами)?(?![\w-])|швидкісн\w*\s+ціл\w*)"
 )
-_BALLISTIC_CONTEXT_WINDOW = timedelta(minutes=5)
+_BALLISTIC_CONTEXT_WINDOW = timedelta(minutes=4)
 
 # Patterns for conventional / propeller drones
 _CONVENTIONAL_KW_RE = re.compile(
@@ -242,8 +242,9 @@ class MessageNormalizer:
         # Last time of a cruise missile mention: channel -> (datetime, target_type)
         self._channel_missile_context: dict[str, tuple[datetime, str | None]] = {}
         self._last_any_missile_context: tuple[datetime, str | None] | None = None
-        # Last time of a ballistic threat to a known point: channel -> datetime
-        self._channel_ballistic_context: dict[str, datetime] = {}
+        # Last time of a ballistic threat to a known/western point: channel -> (datetime, target_type)
+        self._channel_ballistic_context: dict[str, tuple[datetime, str | None]] = {}
+        self._last_any_ballistic_context: tuple[datetime, str | None] | None = None
         # Posts that had no corridor points (e.g. distant/northern regions) so replies to them are ignored
         self._non_corridor_posts: set[tuple[str, int]] = set()
 
@@ -936,20 +937,30 @@ class MessageNormalizer:
         has_missile_corridor_activity = bool(points_found or has_active_action)
         extracted_type = self._extract_target_type(search_target_text)
 
-        ballistic_time = self._channel_ballistic_context.get(post.channel)
+        ballistic_ctx = self._channel_ballistic_context.get(post.channel)
+        if ballistic_ctx is None or (now - ballistic_ctx[0]) > _BALLISTIC_CONTEXT_WINDOW:
+            ballistic_ctx = self._last_any_ballistic_context
+        ballistic_time, inherited_ballistic_type = ballistic_ctx if ballistic_ctx else (None, None)
         inherited_ballistic = bool(
             ballistic_time
             and now - ballistic_time <= _BALLISTIC_CONTEXT_WINDOW
             and points_found
             and extracted_type is None
         )
+        has_western_ballistic_scope = bool(
+            points_found
+            or _CORRIDOR_REGION_RE.search(norm_target_text)
+            or re.search(r"(?i)\bзахідн\w*\s+(?:област\w*|регіон\w*|напрям\w*)", norm_target_text)
+        )
 
         if _BALLISTIC_KW_RE.search(norm_target_text) or inherited_ballistic:
             drone_type = DroneType.BALLISTIC
             is_jet = False
-            extracted_type = extracted_type or "балістична ракета"
-            if points_found:
-                self._channel_ballistic_context[post.channel] = now
+            if extracted_type is None:
+                extracted_type = inherited_ballistic_type or "балістична ракета"
+            if action != ActionType.CLEAR and has_western_ballistic_scope:
+                self._channel_ballistic_context[post.channel] = (now, extracted_type)
+                self._last_any_ballistic_context = (now, extracted_type)
         elif explicit_missile and not explicit_jet:
             drone_type = DroneType.MISSILE
             is_jet = False
@@ -1005,8 +1016,11 @@ class MessageNormalizer:
                 self._channel_jet_context.pop(post.channel, None)
                 self._last_any_jet_time = None
 
-        if action == ActionType.CLEAR and "відбій" in norm_text:
-            self._channel_ballistic_context.pop(post.channel, None)
+        if action == ActionType.CLEAR and (
+            "відбій" in norm_text or ("чисто" in norm_text and _BALLISTIC_KW_RE.search(norm_text))
+        ):
+            self._channel_ballistic_context.clear()
+            self._last_any_ballistic_context = None
 
         # Bind the action to the specific action point or first found point
         if action == ActionType.DOWNED and downed_point_id:

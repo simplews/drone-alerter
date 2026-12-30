@@ -1253,6 +1253,21 @@ class TestTargetTracker(unittest.TestCase):
         self._send(10, "Відбій загрози балістики", t + timedelta(minutes=1))
         self.assertNotEqual(self._send(11, "Тисмениця", t + timedelta(minutes=2))[0].drone_type, DroneType.BALLISTIC)
 
+    def test_upstream_contextual_point_does_not_escalate_closer_regional_target(self):
+        """A trailing target in Ternopil oblast must not escalate a closer Burshtyn regional target to Level 2."""
+        self._send(1, "Івано-франківський район - дронова небезпека по реактиву на Тернопільщині, поки дивиться в бік Бурштина", T0)
+        regional = [t for t in self.tracker.get_active_targets() if t.level == AlertLevel.REGIONAL]
+        self.assertEqual(len(regional), 1)
+        burshtyn_id = regional[0].id
+
+        # Trailing drone in Ternopil oblast (ternopil_if_course, 68 km > 38 km)
+        self._send(2, "Тернопільська область:\n1 реактивна герань на Дружбу, і далі, ймовірно, в бік Івано-франківської області", T0 + timedelta(minutes=6))
+        self.assertEqual(self.tracker.get_active_targets()[0].level, AlertLevel.REGIONAL)
+        self.assertEqual(
+            next(t for t in self.tracker.get_active_targets() if t.id == burshtyn_id).level,
+            AlertLevel.REGIONAL,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1004,6 +1004,47 @@ class TestMessageNormalizer(unittest.TestCase):
             res = self.normalizer.parse(RawPost("chan_a", i + 1, text, T0 + timedelta(minutes=2 * i)))
             self.assertEqual(res.is_jet, is_jet, text)
 
+    def test_dec30_corridor_points_and_aliases(self):
+        """New Kalush/Horodenka/Bukovyna corridor points and aliases parse accurately."""
+        t0 = datetime(2026, 12, 30, 8, 0, tzinfo=UTC)
+        cases = [
+            ("Франківщина:\nРеактивний БпЛА курсом на Перегінське", ["perehinske"]),
+            ("Франківщина:\nРеактивний БпЛА курсом на Вигоду", ["vyhoda"]),
+            ("Франківщина:\nРеактивний БпЛА курсом на Рожнятів", ["rozhniativ"]),
+            ("Франківщина:\nРеактивний БпЛА курсом на Брошнів-Осаду", ["broshniv_osada"]),
+            ("Івано-Франківщина:\n1 герань-5 на Креховичі", ["broshniv_osada"]),
+            ("Івано-франківщина:\n1 герань-5 на Чортовець", ["chortovets"]),
+            ("Буковина:\nРеактивний БпЛА курсом на Кіцмань", ["kitsman"]),
+            ("Івано-франківщина:\n1 реактивна герань на Уїзд", ["burshtyn"]),
+            ("Івано-франківщина:\n1 реактивна герань на Данильче", ["rohatyn"]),
+        ]
+        for idx, (text, expected_pts) in enumerate(cases):
+            res = self.normalizer.parse(RawPost("chan_a", 900 + idx, text, t0 + timedelta(minutes=idx)))
+            self.assertEqual(res.points, expected_pts, text)
+
+    def test_ballistic_western_context_inherited_across_channels(self):
+        """A western ballistic warning without a corridor settlement still sets ballistic context."""
+        t0 = datetime(2026, 12, 30, 8, 33, tzinfo=UTC)
+        # Non-western ballistic threat does not pollute western context
+        self.normalizer.parse(RawPost("chan_c", 1, "Загроза балістики з Курська", t0 - timedelta(minutes=1)))
+        res_before = self.normalizer.parse(RawPost("chan_a", 2, "Бурштин", t0))
+        self.assertNotEqual(res_before.drone_type, DroneType.BALLISTIC)
+
+        # Western ballistic warning sets context across channels
+        self.normalizer.parse(RawPost("chan_b", 3, "Схоже на Кинджал у бік західних областей", t0 + timedelta(seconds=20)))
+        res_if = self.normalizer.parse(RawPost("chan_a", 4, "Є, на Франківщину 🚨", t0 + timedelta(seconds=30)))
+        self.assertEqual(res_if.drone_type, DroneType.BALLISTIC)
+        self.assertEqual(res_if.target_type, "Кинджал")
+
+        res_bur = self.normalizer.parse(RawPost("chan_a", 5, "Бурштин ‼️", t0 + timedelta(seconds=40)))
+        self.assertEqual(res_bur.drone_type, DroneType.BALLISTIC)
+        self.assertEqual(res_bur.target_type, "Кинджал")
+
+        # Explicit clear by ballistic keyword ends cross-channel context
+        self.normalizer.parse(RawPost("chan_b", 6, "Наразі чисто по Кинджалу.", t0 + timedelta(minutes=2)))
+        res_after = self.normalizer.parse(RawPost("chan_a", 7, "Калуш", t0 + timedelta(minutes=2, seconds=10)))
+        self.assertNotEqual(res_after.drone_type, DroneType.BALLISTIC)
+
 
 if __name__ == "__main__":
     unittest.main()
