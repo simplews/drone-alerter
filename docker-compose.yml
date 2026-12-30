@@ -19,6 +19,13 @@ services:
       - API_PORT=8080
       - FEEDBACK_CHAT_ID=${FEEDBACK_CHAT_ID:-}
       - FEEDBACK_ADMIN_IDS=${FEEDBACK_ADMIN_IDS:-}
+      - LLM_ENABLED=${LLM_ENABLED:-false}
+      - LLM_MODE=${LLM_MODE:-shadow}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+      - LLM_MODEL=${LLM_MODEL:-gemini-3.8-flash}
+      - LLM_TIMEOUT_SECONDS=${LLM_TIMEOUT_SECONDS:-8.0}
+      - LLM_MAX_RPM=${LLM_MAX_RPM:-10}
     volumes:
       - ./data:/app/data
 
