@@ -1,7 +1,7 @@
 # Idea: LLM as a second detection layer
 
-Status: idea only. Nobody approved it. No code exists.
-Date: 2026-10-16.
+Status: implemented (`src/nlp/llm_layer.py`, disabled by default; `LLM_MODE=shadow` recommended for initial rollout).
+Date: 2026-10-16 (implemented 2026-12-30).
 
 ## Problem
 

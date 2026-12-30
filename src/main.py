@@ -19,6 +19,7 @@ from src.learning.reference import (
     seed_from_profile,
 )
 from src.learning.store import LearningStore
+from src.nlp.llm_layer import LLMLayer
 from src.nlp.normalizer import MessageNormalizer
 from src.profile import get_profile
 from src.siren import AerialAlertService, SirenState
@@ -68,6 +69,19 @@ class Application:
                 and st.is_active
             ),
         )
+        self._background_tasks: set[asyncio.Task] = set()
+        self.llm_layer: LLMLayer | None = None
+        if settings.llm_enabled:
+            self.llm_layer = LLMLayer(
+                self.ref_cache,
+                mode=settings.llm_mode,
+                api_key=settings.llm_api_key,
+                base_url=settings.llm_base_url,
+                model=settings.llm_model,
+                timeout_seconds=settings.llm_timeout_seconds,
+                max_rpm=settings.llm_max_rpm,
+            )
+            logger.info("LLM-шар увімкнено (mode=%s, model=%s).", settings.llm_mode, settings.llm_model)
 
         # 3. Official air-raid alert service
         self.siren_service: AerialAlertService | None = None
@@ -132,6 +146,35 @@ class Application:
                 logger.debug(f"ℹ️ [ПОВТОР/ОНОВЛЕННЯ] {alert.title} (дедупліковано в межах вікна)")
                 continue
             logger.info(f"🚨 [СПОЗВІЩЕННЯ] {alert.title} (рівень={alert.level.value}, silent={alert.is_silent})")
+            if self.bot:
+                await broadcast_alert(self.bot, self.subscriber_repo, alert)
+
+        if self.llm_layer:
+            self.llm_layer.record_post(post)
+            if self.llm_layer.should_query(post, parsed, normalizer=self.normalizer):
+                task = asyncio.create_task(self._run_llm_second_layer(post, parsed))
+                self._background_tasks.add(task)
+                task.add_done_callback(self._background_tasks.discard)
+
+    async def _run_llm_second_layer(self, post: RawPost, regex_parsed) -> None:
+        """Run optional LLM extraction asynchronously without delaying regex alerts."""
+        if not self.llm_layer:
+            return
+        result = await self.llm_layer.extract(post)
+        if result is None:
+            return
+        llm_alerts = self.llm_layer.apply_result(
+            post,
+            regex_parsed,
+            result,
+            self.normalizer,
+            self.tracker,
+            store=self.learning_store,
+        )
+        for alert in llm_alerts:
+            if alert.is_update:
+                continue
+            logger.info(f"🚨 [LLM-СПОЗВІЩЕННЯ] {alert.title} (рівень={alert.level.value}, silent={alert.is_silent})")
             if self.bot:
                 await broadcast_alert(self.bot, self.subscriber_repo, alert)
 
@@ -250,6 +293,8 @@ class Application:
             await self.listener.stop()
         if self.bot:
             await self.bot.session.close()
+        if self.llm_layer:
+            await self.llm_layer.close()
         server.should_exit = True
         self.learning_store.close()
         self.feedback_repo.close()

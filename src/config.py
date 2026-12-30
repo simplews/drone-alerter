@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -35,6 +37,15 @@ class Settings(BaseSettings):
     # Feedback settings
     feedback_chat_id: int | None = None
     feedback_admin_ids: list[int] | str = []
+
+    # Optional LLM second detection layer (disabled by default; shadow mode recommended)
+    llm_enabled: bool = False
+    llm_mode: Literal["shadow", "context_only", "alerts"] = "shadow"
+    llm_api_key: str = ""
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    llm_model: str = "gemini-3.8-flash"
+    llm_timeout_seconds: float = 8.0
+    llm_max_rpm: int = 10
 
     @field_validator("feedback_admin_ids", mode="before")
     @classmethod
